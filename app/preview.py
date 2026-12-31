@@ -1,4 +1,3 @@
-"""Виджет и контроллер предпросмотра экрана."""
 import sys
 import time
 
@@ -12,7 +11,6 @@ from .config import PREVIEW_REPORT, PREVIEW_STAGES, PREVIEW_STATS, PREVIEW_WIDTH
 
 
 class StageTime:
-    """Считает среднее и максимум стадий показа кадра за интервал."""
 
     def __init__(self):
         self.total = self.worst = self.count = 0.0
@@ -24,7 +22,6 @@ class StageTime:
         self.worst = max(self.worst, ms)
 
     def take(self):
-        """Строка «среднее/макс» и обнуление: следующий интервал с чистого листа."""
         if not self.count:
             return "нет"
         line = f"{self.total / self.count:.1f}/{self.worst:.1f}"
@@ -33,13 +30,11 @@ class StageTime:
 
 
 class Preview(QLabel):
-    """Рисует QImage напрямую: `QPixmap.fromImage` на каждый кадр
-    добавлял бы лишнюю копию буфера.
-    """
+    """QPixmap.fromImage на каждый кадр добавил бы лишнюю копию буфера."""
 
     def __init__(self, on_paint=None, **kwargs):
         super().__init__(**kwargs)
-        self.on_paint = on_paint      # статистика: сколько стоит отрисовка
+        self.on_paint = on_paint
         self.image = None
         self.pending = False        # кадр передан, но ещё не нарисован
         self.marked = 0.0
@@ -56,17 +51,14 @@ class Preview(QLabel):
         self.update()
 
     def busy(self):
-        """Пропускает кадр, если прошлый ещё не нарисован;
-        иначе очередь кадров будет расти.
-        """
+        """иначе очередь кадров будет расти."""
         return self.pending and time.perf_counter() - self.marked < 0.1
 
     def paintEvent(self, event):
         super().paintEvent(event)      # фон со скруглением и надпись, когда картинки нет
         if self.image is None or self.image.isNull():
             return
-        # Пропорция кадра от масштаба экрана не зависит, поэтому вписываем по ней:
-        # размер на экране всегда один и тот же, меняется только число пикселей буфера.
+        # пропорция не зависит от масштаба экрана: на экране размер один, меняется буфер
         aspect = self.image.width() / self.image.height()
         if aspect * self.height() >= self.width():
             width, height = float(self.width()), self.width() / aspect
@@ -74,8 +66,7 @@ class Preview(QLabel):
             width, height = self.height() * aspect, float(self.height())
         start = time.perf_counter()
         painter = QPainter(self)
-        # отдельный шаг: буфер растягивается на область ближайшим пикселем — иначе
-        # 480 неотличимо от 720; уменьшаем сглаженно, чтобы 1080 был резче 720
+        # сглаживание только при уменьшении: иначе 480 неотличимо от 720
         painter.setRenderHint(QPainter.SmoothPixmapTransform,
                               self.image.width() > width * (self.devicePixelRatioF() or 1.0))
         painter.drawImage(QRectF((self.width() - width) / 2.0, (self.height() - height) / 2.0,
@@ -87,13 +78,10 @@ class Preview(QLabel):
 
 
 class PreviewController:
-    """Управляет захватом экрана и отрисовкой кадров предпросмотра."""
-
     def __init__(self, window):
         self.window = window
 
     def init_capture(self):
-        """Создаёт объекты Qt захвата и таймеры для текущего окна."""
         window = self.window
         window.capture_frames = 0
         window.capture_checked = False
@@ -105,25 +93,23 @@ class PreviewController:
         window.screen_capture.errorOccurred.connect(self.capture_lost)
         window.capture_session.setScreenCapture(window.screen_capture)
         window.preview_timer = QTimer(window, timeout=self.grab_preview)
-        # Обычный таймер Windows квантуется ~15.6 мс: 60 FPS превращаются в 55.
+        # обычный таймер Windows квантуется ~15.6 мс: 60 FPS превращаются в 55
         window.preview_timer.setTimerType(Qt.PreciseTimer)
         window.preview_report = QTimer(window, interval=PREVIEW_REPORT * 1000,
                                        timeout=self.report_preview_rate)
 
     def stop_capture(self):
-        """Останавливает захват и таймеры, не трогая картинку и настройку."""
         self.window.screen_capture.stop()
         self.window.preview_timer.stop()
         self.window.preview_report.stop()
 
     def preview_rate(self):
-        """Возвращает частоту предпросмотра: выбранную или частоту записи."""
         if self.window.preview_fps_auto.isChecked():
             return int(self.window.fps.currentText())
         return self.window.preview_fps_box.value()
 
     def set_preview_rate(self):
-        """Qt применяет `maximumFrameRate` только при перезапуске захвата."""
+        """Qt применяет maximumFrameRate только при перезапуске захвата."""
         fps = self.preview_rate()
         if fps == self.window.preview_fps:
             return
@@ -135,9 +121,6 @@ class PreviewController:
             self.window.screen_capture.start()
 
     def start_preview(self):
-        """Включает QScreenCapture или снимки экрана.
-        Во время перетаскивания захват не запускается.
-        """
         if not self.window.preview_enabled or self.window.dragging:
             return
         self.window.preview.setText("")
@@ -150,47 +133,38 @@ class PreviewController:
                 QTimer.singleShot(1500, self.check_capture)
 
     def stop_preview(self):
-        """Полностью выключает захват экрана: и QScreenCapture, и снимки экрана."""
         self.stop_capture()
         self.window.preview.clear_image()
         self.show_disabled_preview()
 
     def show_disabled_preview(self):
-        """Надпись вместо картинки, когда предпросмотр выключен кнопкой."""
         if self.window.preview_enabled:
             return
         self.window.preview.setText(self.window.t("preview_disabled"))
         self.move_timer_label()
 
     def preview_area(self):
-        """Переводит размер виджета в физические пиксели через `devicePixelRatio`."""
         area = self.window.preview.size()
         ratio = self.screen_ratio()
         return max(1, round(area.width() * ratio)), max(1, round(area.height() * ratio))
 
     def screen_ratio(self):
-        """Масштаб экрана Windows (devicePixelRatio); до показа окна может быть None."""
+        """до показа окна screen() может быть None."""
         screen = self.window.screen()
         return screen.devicePixelRatio() if screen is not None else 1.0
 
     def buffer_box(self):
-        """Ширина буфера — выбранная настройка; высота следует пропорции кадра."""
         width = self.preview_width() or PREVIEW_WIDTH
         frame = self.preview_frame()
         return max(2, width), max(2, round(width * frame[1] / frame[0]))
 
     def preview_frame(self):
-        """Пропорции для буфера: полученный кадр, а до первого кадра — область показа."""
         return self.window.frame_size or self.preview_area()
 
     def preview_width(self):
-        """Разрешение предпросмотра из настроек: ширина буфера в физических пикселях."""
         return self.window.preview_size_box.currentData()
 
     def paint_frame(self, source):
-        """Уменьшает кадр в переиспользуемый QImage и рисует курсор.
-        Сглаживание включается только при уменьшении.
-        """
         box = self.buffer_box()
         if self.window.canvas is None or (self.window.canvas.width(), self.window.canvas.height()) != box:
             self.window.canvas = QImage(box[0], box[1], QImage.Format_RGB32)
@@ -198,8 +172,7 @@ class PreviewController:
             print(f"Предпросмотр: кадр {frame[0]}x{frame[1]} -> буфер {box[0]}x{box[1]} "
                   f"({self.preview_width()} px)", file=sys.stderr)
         painter = QPainter(self.window.canvas)
-        # кадр уменьшаем сглаженно: без этого в буфер попадает каждая n-я строка,
-        # и «высокое» разрешение предпросмотра ничем не отличалось бы от низкого
+        # без сглаживания в буфер попадает каждая n-я строка
         painter.setRenderHint(QPainter.SmoothPixmapTransform, source.width() > box[0])
         if isinstance(source, QPixmap):
             painter.drawPixmap(self.window.canvas.rect(), source)
@@ -210,25 +183,22 @@ class PreviewController:
         return self.window.canvas
 
     def note(self, stage, start):
-        """Замер стадии кадра; без LITECAP_PREVIEW_STATS функция ничего не делает."""
         if PREVIEW_STATS:
             self.window.stages[stage].note(time.perf_counter() - start)
 
     def note_paint(self, seconds):
-        """Отклик виджета: время, проведённое в paintEvent."""
         self.window.stages["paint"].note(seconds)
 
     def show_frame(self, frame):
-        """Кадр от QScreenCapture: показываем и отключаем снимки экрана."""
         start = time.perf_counter()
         image = frame.toImage()
         self.note("frame", start)
         self.window.preview_arrived += 1
         if image.isNull():
             return
-        self.window.capture_frames += 1     # захват жив: по счётчику выбирают запасной путь
+        self.window.capture_frames += 1     # по счётчику выбирают запасной путь
         if self.window.preview.busy():
-            # поток интерфейса не справляется: этот кадр пропускаем, а не накапливаем
+            # поток интерфейса не справляется: кадр пропускаем, не накапливаем
             self.window.preview_skipped += 1
             return
         self.window.preview_frames += 1
@@ -241,7 +211,6 @@ class PreviewController:
         self.move_timer_label()
 
     def grab_preview(self):
-        """Запасной путь: снимок экрана через grabWindow."""
         if self.window.preview.busy():
             self.window.preview_skipped += 1
             return
@@ -257,9 +226,7 @@ class PreviewController:
         self.move_timer_label()
 
     def paint_cursor(self, canvas):
-        """Рисует курсор в физический кадр: Windows не возвращает его
-        вместе с QScreenCapture.
-        """
+        """Windows не возвращает курсор вместе с QScreenCapture."""
         spot = cursor.state()
         if spot is None or not self.window.frame_size:
             return
@@ -274,7 +241,7 @@ class PreviewController:
         painter.end()
 
     def cursor_icon(self, handle):
-        """Картинка курсора: обращаться к GDI на каждый кадр дорого, кэшируем."""
+        """обращаться к GDI на каждый кадр дорого, кэшируем."""
         icon = self.window.cursor_cache.get(handle)
         if icon is not None:
             return icon
@@ -287,7 +254,7 @@ class PreviewController:
             image, hotspot = self.arrow_cursor(), (0, 0)
         else:
             width, height, hotx, hoty, data = got
-            # QImage буфер не удерживает: без copy данные умрут вместе с got
+            # QImage не удерживает буфер: без copy данные умрут вместе с got
             image = QImage(data, width, height, width * 4, QImage.Format_ARGB32).copy()
             hotspot = (hotx, hoty)
         if len(self.window.cursor_cache) > 16:      # дескрипторы Windows переиспользуются
@@ -298,7 +265,6 @@ class PreviewController:
 
     @staticmethod
     def arrow_cursor():
-        """Запасной курсор: белая стрелка с чёрной обводкой, кончик в (1, 1)."""
         image = QImage(12, 19, QImage.Format_ARGB32_Premultiplied)
         image.fill(QColor(0, 0, 0, 0))
         painter = QPainter(image)
@@ -316,7 +282,7 @@ class PreviewController:
         self.window.timer_label.move(12, self.window.preview.height() - self.window.timer_label.height() - 12)
 
     def check_capture(self):
-        """QScreenCapture не отдал ни одного кадра за 1.5 с — остаёмся на снимках."""
+        """за 1.5 с ни одного кадра — остаёмся на снимках."""
         self.window.capture_checked = True
         if not self.window.capture_frames:
             self.window.screen_capture.stop()
@@ -324,7 +290,6 @@ class PreviewController:
                   file=sys.stderr)
 
     def capture_lost(self, error, message):
-        """Захват экрана сломался: возвращаемся к снимкам экрана."""
         self.window.capture_checked = True
         self.window.capture_frames = 0
         self.window.screen_capture.stop()
@@ -335,7 +300,6 @@ class PreviewController:
         self.window.preview_report.start()
 
     def report_preview_rate(self):
-        """Печатает фактическую частоту и источник кадров за интервал."""
         fps = self.window.preview_frames / PREVIEW_REPORT
         self.window.preview_frames = 0
         skipped, self.window.preview_skipped = self.window.preview_skipped, 0
@@ -352,7 +316,6 @@ class PreviewController:
         print(line, file=sys.stderr)
 
     def toggle_preview(self):
-        """Кнопка предпросмотра: останавливает захват целиком, на запись не влияет."""
         self.window.preview_enabled = not self.window.preview_enabled
         self.window.settings_store.setValue("preview", self.window.preview_enabled)
         self.update_preview_button()

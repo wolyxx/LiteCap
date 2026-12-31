@@ -1,4 +1,3 @@
-"""Тексты интерфейса на английском и русском языках."""
 
 DEFAULT = "en"
 LANGUAGES = {"en": "English", "ru": "Русский"}
@@ -110,5 +109,4 @@ TEXTS = {
 
 
 def texts(language):
-    """Тексты выбранного языка; незнакомый язык — английский."""
     return TEXTS.get(language, TEXTS[DEFAULT])

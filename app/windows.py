@@ -1,4 +1,3 @@
-"""Вызовы Windows API, используемые окном LiteCap."""
 import ctypes
 import subprocess
 import sys
@@ -10,9 +9,7 @@ WM_EXITSIZEMOVE = 0x0232
 
 
 def set_blur(hwnd: int, on: bool) -> None:
-    """Включает или отключает размытие фона Windows 10/11.
-    При перетаскивании блюр отключают из-за перерисовки DWM.
-    """
+    """при перетаскивании блюр выключаем из-за перерисовки DWM."""
     class Accent(ctypes.Structure):
         _fields_ = [("state", ctypes.c_int), ("flags", ctypes.c_int),
                     ("color", ctypes.c_uint), ("animation", ctypes.c_int)]
@@ -29,7 +26,6 @@ def set_blur(hwnd: int, on: bool) -> None:
 
 
 def enable_blur(hwnd: int) -> None:
-    """Включает размытие и скругление углов Windows 11."""
     set_blur(hwnd, True)
     corner = ctypes.c_int(2)
     ctypes.windll.dwmapi.DwmSetWindowAttribute(
@@ -37,7 +33,6 @@ def enable_blur(hwnd: int) -> None:
 
 
 def message_id(message: int | None) -> int | None:
-    """Возвращает номер сообщения из указателя MSG, либо None."""
     if sys.platform != "win32" or not message:
         return None
     try:
@@ -47,7 +42,6 @@ def message_id(message: int | None) -> int | None:
 
 
 def event_type(value: object) -> str:
-    """Преобразует QByteArray или bytes Qt в текст события."""
     try:
         return bytes(value).decode()
     except (TypeError, UnicodeDecodeError):
@@ -55,7 +49,7 @@ def event_type(value: object) -> str:
 
 
 def set_app_user_model_id() -> None:
-    """Задаёт группу LiteCap в панели задач Windows."""
+    """группа LiteCap в панели задач Windows."""
     if sys.platform != "win32":
         return
     try:

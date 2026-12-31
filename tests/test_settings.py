@@ -1,7 +1,3 @@
-"""Проверка сохранения настроек без реальных Qt-виджетов.
-
-    python tests/test_settings.py
-"""
 import sys
 import tempfile
 import types
@@ -14,8 +10,7 @@ import _console
 
 _console.enable()
 
-# settings.py импортирует виджеты, но эти методы не создают их. Подставляем модуль,
-# чтобы тестировать логику сохранения на Linux без libGL.
+# подставные виджеты: логика сохранения проверяется без libGL
 qt_widgets = types.ModuleType("PySide6.QtWidgets")
 
 

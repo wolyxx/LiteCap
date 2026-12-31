@@ -1,9 +1,3 @@
-"""Захват звука WASAPI и добавление его к кускам видео.
-
-Кадры ставятся по времени захвата, а не подряд: callback пропускает тишину. Тихий поток
-держит устройство активным, а якорь — первый видеокадр, поэтому задержка запуска FFmpeg
-не сдвигает звук. Импорт pyaudiowpatch отложен: библиотека нужна только в Windows.
-"""
 import queue
 import subprocess
 import sys
@@ -17,14 +11,13 @@ except AttributeError:
     NO_WINDOW = 0
 
 SILENCE = "anullsrc=channel_layout=stereo:sample_rate=48000"
-WAV_HEADER = 44  # пустой WAV: заголовок без данных
+WAV_HEADER = 44  # пустой WAV: один заголовок
 ZERO = b"\x00"
-AHEAD_SECONDS = 0.05   # на столько дорожка может опережать часы: запас на стартовый буфер
-PRE_ANCHOR_BLOCKS = 128  # сколько блоков звука копить до момента первого кадра видео
+AHEAD_SECONDS = 0.05   # запас на стартовый буфер: дорожка может опережать часы
+PRE_ANCHOR_BLOCKS = 128  # сколько блоков копить до первого кадра видео
 
 
 def available():
-    """True, если PyAudioWPatch установлен и есть loopback для колонок по умолчанию."""
     try:
         import pyaudiowpatch as pyaudio
         pa = pyaudio.PyAudio()
@@ -39,9 +32,7 @@ def available():
 
 
 def mux_audio(video_path, wav_path, output_path):
-    """Вставляет WAV в кусок: видео копируется, звук кодируется в AAC 48 кГц.
-    `apad` и `-shortest` выравнивают дорожки между кусками.
-    """
+    # apad и -shortest выравнивают дорожки между кусками
     audio = ["-i", str(wav_path)] if wav_path else ["-f", "lavfi", "-i", SILENCE]
     command = ["ffmpeg", "-hide_banner", "-y", "-i", str(video_path), *audio,
                "-map", "0:v", "-map", "1:a", "-af", "apad",
@@ -53,9 +44,7 @@ def mux_audio(video_path, wav_path, output_path):
 
 
 class AudioRecorder:
-    """Пишет звук в отдельный WAV на каждый кусок.
-    Callback, `_drain` и поток записи синхронизированы блокировкой.
-    """
+    """callback, _drain и запись синхронизированы блокировкой."""
 
     def __init__(self):
         import pyaudiowpatch as pyaudio
@@ -63,9 +52,9 @@ class AudioRecorder:
         self.pa = pyaudio.PyAudio()
         self.lock = threading.Lock()
         self.queue = queue.Queue()
-        self.writer = None      # открытый WAV текущего куска
-        self.stream = None      # loopback-захват
-        self.silence = None     # тихий поток, держит устройство вывода активным
+        self.writer = None
+        self.stream = None
+        self.silence = None     # держит устройство вывода активным
         self.device_index = None
         self.output_index = None
         self.rate = 0
@@ -73,22 +62,21 @@ class AudioRecorder:
         self.output_rate = 0
         self.output_channels = 0
         self.stopped = False
-        self.zero = None        # время первого кадра видео: от него считается позиция
-        self.shift_ms = 0       # ручная поправка звука, мс (положительная = позже)
-        self.shift = 0          # она же, в кадрах частоты устройства
-        self.written = 0        # кадров в WAV, с учётом вставленной тишины
-        self.pad = 0            # кадров тишины на месте пропусков
-        self.dropped = 0        # кадров, пришедших до старта видео
-        self.overflow = 0       # кадров, которые встали бы позже текущего момента
-        self.frames = 0         # сколько кадров отдал PortAudio, для отчёта ниже
-        self.gap = 0.0          # самый большой перерыв между вызовами, сек
+        self.zero = None        # время первого кадра видео, от него считается позиция
+        self.shift_ms = 0       # ручная поправка, мс; положительная — позже
+        self.shift = 0
+        self.written = 0
+        self.pad = 0
+        self.dropped = 0
+        self.overflow = 0
+        self.frames = 0
+        self.gap = 0.0
         self.last = 0.0
         self.started = 0.0
         self.thread = threading.Thread(target=self._drain, daemon=True)
         self.thread.start()
 
     def start_part(self, wav_path):
-        """Открывает захват и WAV для нового куска; позиции считаются от anchor()."""
         loopback = self.pa.get_default_wasapi_loopback()
         output = self.pa.get_default_wasapi_device(d_out=True)
         with self.lock:
@@ -113,10 +101,8 @@ class AudioRecorder:
             self._open_streams()
 
     def stop_part(self):
-        """Закрывает захват и WAV текущего куска."""
         with self.lock:
-            # захват закрываем раньше тишины: устройство остаётся активным,
-            # пока захват не отдал последние кадры
+            # захват закрываем раньше тишины, пока он не отдал последние кадры
             self._close_stream(self.stream)
             self.stream = None
             self._close_stream(self.silence)
@@ -126,7 +112,6 @@ class AudioRecorder:
             if self.zero is None:
                 self.anchor()   # метку так и не получили: считаем началом текущий момент
             self.gap = max(self.gap, time.perf_counter() - self.last)
-            # долить кадры, которые ещё не успели попасть в WAV
             while True:
                 try:
                     item = self.queue.get_nowait()
@@ -140,15 +125,12 @@ class AudioRecorder:
             self._report()
 
     def set_offset(self, ms):
-        """Ручная поправка звука в мс: положительная — позже, отрицательная — раньше."""
         self.shift_ms = int(ms)
         if self.rate:
             self.shift = int(self.shift_ms / 1000 * self.rate)
 
     def anchor(self, at=None):
-        """Якорь — первый видеокадр, а не запуск FFmpeg; до него кадры ждут в очереди.
-        `perf_counter()` не зависит от настроек системных часов.
-        """
+        """якорь — первый кадр видео, а не запуск FFmpeg; perf_counter не зависит от часов."""
         with self.lock:
             if self.stopped or self.zero is not None:
                 return          # якорь ставится один раз на кусок
@@ -157,7 +139,6 @@ class AudioRecorder:
             self.last = time.perf_counter()
 
     def stop(self):
-        """Останавливает запись и освобождает PortAudio."""
         self.stop_part()
         self.stopped = True
         self.queue.put(None)
@@ -168,7 +149,6 @@ class AudioRecorder:
             pass
 
     def _open_streams(self):
-        """Тихий поток вывода и loopback-захват с него; вызывается под блокировкой."""
         self._close_streams()
         self._open_silence()
         self.stream = self.pa.open(format=self.pyaudio.paInt16,
@@ -189,8 +169,7 @@ class AudioRecorder:
                                         output_device_index=self.output_index,
                                         stream_callback=self._silence)
         except Exception as error:
-            # устройство занято эксклюзивным потоком: пишем без удержания, кадры
-            # будут приходить только пока что-то играет
+            # устройство занято эксклюзивно: кадры придут только пока что-то играет
             print(f"Не удалось занять устройство вывода тишиной: {error!r}", file=sys.stderr)
             self.silence = None
 
@@ -216,31 +195,28 @@ class AudioRecorder:
             self.writer = None
 
     def _callback(self, in_data, frame_count, time_info, status):
-        # поток PortAudio: здесь нельзя блокироваться и владеть блокировкой
+        # поток PortAudio: здесь нельзя блокироваться и брать блокировку
         now = time.perf_counter()
         self.last = now
         self.frames += frame_count
-        # метка — время начала блока: callback отдаёт уже отыгранное, а не то,
-        # что заиграет через период
+        # метка — начало блока: callback отдаёт уже отыгранное
         self.queue.put((now - frame_count / self.rate, in_data))
         while self.zero is None and self.queue.qsize() > PRE_ANCHOR_BLOCKS:
             self.queue.get_nowait()          # метку так и не дождались: звук слишком старый
         return (None, self.pyaudio.paContinue)
 
     def _write(self, when, data):
-        """Ставит кадры по времени захвата и заполняет пропуски тишиной,
-        чтобы дорожка сохраняла реальную длину куска.
-        """
+        """пропуски заполняются тишиной, чтобы дорожка сохраняла длину куска."""
         frames = len(data) // (self.channels * 2)
         raw = int((when - self.zero) * self.rate) + self.shift
         if raw + frames <= 0:
-            self.dropped += frames          # весь блок раньше первого кадра видео
+            self.dropped += frames
             return
         if raw < 0:                         # раньше нуля дорожки только начало блока
             self.dropped += -raw
             data = data[-raw * self.channels * 2:]
             frames, raw = frames + raw, 0
-        # назад не возвращаемся: записанное остаётся на своём месте
+        # назад не возвращаемся: записанное остаётся на месте
         position = max(self.written, raw)
         now = int((time.perf_counter() - self.zero) * self.rate) + self.shift
         limit = now + int(AHEAD_SECONDS * self.rate)
@@ -259,7 +235,6 @@ class AudioRecorder:
         self.written = position + frames
 
     def _pad_to_now(self):
-        """Дописывает тишину до фактической длины куска."""
         if self.zero is None:
             return
         now = int((time.perf_counter() - self.zero) * self.rate) + self.shift
@@ -272,7 +247,6 @@ class AudioRecorder:
         return (ZERO * frame_count * self.output_channels * 2, self.pyaudio.paContinue)
 
     def _drain(self):
-        """Пишет пришедшие кадры в WAV и следит за сменой устройства вывода."""
         last_check = 0.0
         while not self.stopped:
             data = None
@@ -287,7 +261,7 @@ class AudioRecorder:
                 if self.stopped:
                     break
                 if self.writer is not None and self.zero is not None:
-                    # перерыв считаем здесь: callback во время простоя не вызывается
+                    # перерыв считаем здесь: в простое callback не вызывается
                     self.gap = max(self.gap, time.perf_counter() - self.last)
                     if data is not None:
                         self._write(*data)
@@ -297,9 +271,7 @@ class AudioRecorder:
                     self._check_device()
 
     def _check_device(self):
-        """Переподключает потоки только при совпадении формата WAV;
-        иначе устройство меняется со следующего куска.
-        """
+        """переподключение только при том же формате WAV: иначе со следующего куска."""
         if self.writer is None:
             return
         try:
@@ -315,9 +287,6 @@ class AudioRecorder:
             self._open_streams()
 
     def _report(self):
-        """Печатает длину дорожки, добавленную тишину и рассинхронизацию
-        для проверки синхронизации на ноутбуке.
-        """
         seconds = time.perf_counter() - self.started
         if seconds <= 0:
             return

@@ -1,4 +1,3 @@
-"""Кодировщики видео и формирование аргументов FFmpeg."""
 import subprocess
 
 # name: (кодировщик FFmpeg, параметры, вход zero-copy)
@@ -20,7 +19,7 @@ ENCODERS = {
 
 
 def frame_size(screen, height):
-    """Сохраняет пропорции экрана и делает обе стороны чётными для nv12."""
+    """обе стороны чётные: nv12 требует чётных размеров."""
     if not height or not screen:
         return None
     width = round(height * screen[0] / screen[1])
@@ -28,27 +27,20 @@ def frame_size(screen, height):
 
 
 def fits(screen, size):
-    """Влезает ли кадр в экран: вариант выше разрешения монитора не предлагаем."""
     return size is None or screen is None or (size[0] <= screen[0] and size[1] <= screen[1])
 
 
 def physical_size(size: tuple[int, int], ratio: float) -> tuple[int, int]:
-    """Переводит логический размер экрана в физические пиксели."""
     width, height = size
     return max(2, round(width * ratio)), max(2, round(height * ratio))
 
 
 def scales_on_gpu(name, zero_copy):
-    """Масштабирование на GPU без копии в память поддерживает только QSV;
-    остальные zero-copy пути используют память.
-    """
+    """масштаб на GPU без копии поддерживает только QSV."""
     return bool(zero_copy) and ENCODERS[name][2] == "qsv"
 
 
 def capture_args(name, fps, zero_copy=False, size=None):
-    """Возвращает аргументы съёмки.
-    Zero-copy сохраняет кадры на видеокарте; масштаб в памяти его отключает.
-    """
     source = f"ddagrab=framerate={fps}"
     input_kind = ENCODERS[name][2] if zero_copy else None
     if size and not scales_on_gpu(name, zero_copy):
@@ -56,8 +48,8 @@ def capture_args(name, fps, zero_copy=False, size=None):
     if input_kind == "d3d11":
         return ["-f", "lavfi", "-i", source]
     if input_kind == "qsv":
-        # ddagrab отдаёт кадры d3d11, кодировщику qsv их надо перемапить без копии;
-        # -init_hw_device — глобальная опция, её место в команде не важно
+        # ddagrab отдаёт d3d11, qsv их перемапывает без копии
+        # -init_hw_device — глобальная опция, место в команде не важно
         chain = f"{source},hwmap=mode=direct:derive_device=qsv,format=qsv"
         if size:
             chain += f",vpp_qsv=w={size[0]}:h={size[1]}"
@@ -68,7 +60,6 @@ def capture_args(name, fps, zero_copy=False, size=None):
 
 
 def quality_value(level):
-    """Уровень сжатия 1..10 в значение FFmpeg: 1 -> 18, 5 -> 26, 10 -> 36."""
     return 16 + 2 * level
 
 
@@ -78,7 +69,7 @@ def video_args(name, quality):
 
 
 def works(name):
-    """Пробует закодировать один кадр: проверяет и кодировщик, и драйверы."""
+    """один кадр проверяет и кодировщик, и драйвер."""
     command = ["ffmpeg", "-hide_banner", "-f", "lavfi", "-i", "color=size=640x360:rate=30",
                "-frames:v", "1", "-pix_fmt", "nv12", *video_args(name, quality_value(5)),
                "-f", "null", "-"]

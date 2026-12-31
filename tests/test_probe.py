@@ -1,7 +1,3 @@
-"""Проверка фоновой пробы кодировщиков и звука без Qt-окна.
-
-    python tests/test_probe.py
-"""
 import sys
 from pathlib import Path
 

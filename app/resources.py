@@ -1,4 +1,3 @@
-"""Ресурсы приложения: поиск assets и загрузка иконки окна."""
 import sys
 from pathlib import Path
 
@@ -8,7 +7,6 @@ from . import ico as ico_file
 
 
 def asset_path(name):
-    """Ищет `assets` рядом с exe в PyInstaller и в корне исходников."""
     meipass = getattr(sys, "_MEIPASS", "")
     folders = [Path(meipass) / "assets"] if meipass else []
     folders.append(Path(__file__).resolve().parent.parent / "assets")
@@ -19,16 +17,13 @@ def asset_path(name):
     return None
 
 
-APP_ICON = None           # он же для конкретного окна: frameless-окно берёт иконку сам
+APP_ICON = None           # frameless-окно для панели задач берёт иконку само
 
 
 def load_icon(path):
-    """Проверяет `availableSizes()`: non-null QIcon не гарантирует читаемый ICO;
-    fallback собирает значок из PNG-записей.
-    """
+    """non-null QIcon не гарантирует читаемый ICO: проверяем availableSizes()."""
     icon = QIcon(str(path))
-    # addFile() регистрирует сам файл: на Windows панель задач берёт значок не
-    # только из setWindowIcon(), и без этого шага окно нередко остаётся дефолтным.
+    # на Windows панель задач берёт значок не только из setWindowIcon()
     icon.addFile(str(path))
     sizes = " ".join(f"{size.width()}x{size.height()}" for size in icon.availableSizes())
     if sizes:
@@ -50,7 +45,7 @@ def load_icon(path):
 
 
 def set_app_icon(app):
-    """Значок окна и панели задач: без него Windows показывает значок Python."""
+    """без него Windows показывает значок Python."""
     global APP_ICON
     path = asset_path("icon.ico")
     if path is None:

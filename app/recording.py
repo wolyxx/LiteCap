@@ -1,4 +1,3 @@
-"""Запуск кусков FFmpeg, захват звука и склейка записей."""
 import shutil
 import subprocess
 import sys
@@ -14,7 +13,6 @@ from .windows import NOWIN
 
 
 def concat_parts(folder, parts, output):
-    """Склеивает куски записи без перекодирования. True, если файл записан."""
     listing = folder / "list.txt"
     listing.write_text("".join(f"file '{part.name}'\n" for part in parts), encoding="utf-8")
     command = ["ffmpeg", "-hide_banner", "-y", "-f", "concat", "-safe", "0",
@@ -30,9 +28,8 @@ def concat_parts(folder, parts, output):
 
 
 def save_recording(folder, parts, output, with_sound):
-    """Пишет итоговый файл: звук вписывается в каждый кусок, куски склеиваются."""
     if with_sound:
-        # у куска без WAV берём тишину: дорожки во всех кусках должны совпадать
+        # без WAV берём тишину: дорожки во всех кусках должны совпадать
         merged = []
         for part in parts:
             wav = part.with_suffix(".wav")
@@ -48,8 +45,6 @@ def save_recording(folder, parts, output, with_sound):
 
 
 class RecordingController:
-    """Управляет кусками записи, паузой, остановкой и склейкой."""
-
     def __init__(self, window):
         self.window = window
         self.video_watch = None
@@ -64,17 +59,15 @@ class RecordingController:
         dshow = self.window.recorded_audio and self.window.recorded_source == DSHOW
         wasapi = self.window.recorded_audio and self.window.recorded_source == WASAPI
         name = self.window.encoder.currentText()
-        # масштаб на GPU умеет только QSV; если zero-copy уже не поднялся, второй раз
-        # за запись не пробуем — обычный путь пишет то же самое, только через память
+        # масштаб на GPU умеет только QSV; после отказа zero-copy второй раз не пробуем
         zero_copy = self.window.zero_copy.isChecked() and not self.window.zero_copy_off
         if self.window.recorded_size and zero_copy and not encoders.scales_on_gpu(name, True):
             zero_copy, self.window.scaled_in_memory = False, True
         self.window.zero_copy_used = zero_copy
-        # -progress нужен, чтобы узнать момент первого кадра видео: FFmpeg
-        # открывается сотни миллисекунд, и звук, заякоренный на запуск, опаздывает
+        # -progress даёт момент первого кадра: открытие FFmpeg занимает сотни мс
         command = ["ffmpeg", "-hide_banner", "-y"] + (["-progress", "pipe:1"] if wasapi else [])
         if wasapi:
-            # звук пишется отдельным WAV-файлом; стартуем до FFmpeg, чтобы не потерять начало куска
+            # стартуем до FFmpeg, чтобы не потерять начало куска
             self.start_capture(part.with_suffix(".wav"))
         if dshow:
             command += ["-thread_queue_size", "1024", "-f", "dshow", "-i", f"audio={AUDIO}"]
@@ -84,7 +77,6 @@ class RecordingController:
         if dshow:
             command += ["-c:a", "aac", "-b:a", "160k"]
         command += [str(part)]
-        # лог один на всю запись: по нему видно, почему упал любой из кусков
         with open(self.window.temp / "ffmpeg.log", "a", encoding="utf-8") as log:
             log.write(f"\n{time.strftime('%H:%M:%S')} {subprocess.list2cmdline(command)}\n")
             self.window.process = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=log,
@@ -103,9 +95,7 @@ class RecordingController:
         self.window.since = time.monotonic()
 
     def on_video_start(self, at, delay, clamped):
-        """Вызывается потоком stdout FFmpeg при первом кадре; якорит звук в момент `at`.
-        `clamped` означает, что оценка ушла раньше запуска процесса.
-        """
+        """вызывается потоком чтения stdout FFmpeg."""
         note = " (оценка ушла в прошлое, взято время запуска)" if clamped else ""
         print(f"Первый кадр видео: через {delay * 1000:.0f} мс после запуска FFmpeg{note}",
               file=sys.stderr)
@@ -113,7 +103,6 @@ class RecordingController:
             self.window.audio_recorder.anchor(at)
 
     def start_capture(self, wav_path):
-        """Запускает захват WASAPI для куска; при неудаче кусок пишем без звука."""
         try:
             if self.window.audio_recorder is None:
                 self.window.audio_recorder = audio_capture.AudioRecorder()
@@ -131,11 +120,10 @@ class RecordingController:
     def _stop_process(process):
         if process.stdin is not None:
             try:
-                # q в stdin — штатная остановка: FFmpeg дописывает заголовки MKV
+                # q в stdin: FFmpeg дописывает заголовки MKV
                 process.stdin.write(b"q")
                 process.stdin.flush()
             except (BrokenPipeError, OSError):
-                # процесс мог завершиться до отправки q
                 pass
             finally:
                 try:
@@ -150,7 +138,6 @@ class RecordingController:
             process.wait()
 
     def stop_part(self):
-        """Просит FFmpeg дописать кусок и ждёт его выхода."""
         if self.window.process:
             self.window.elapsed += time.monotonic() - self.window.since
             self._stop_process(self.window.process)
@@ -160,7 +147,7 @@ class RecordingController:
             self.video_watch.join()
             self.video_watch = None
         if self.window.audio_recorder is not None:
-            # захват останавливаем после FFmpeg: лишний хвост звука обрежет -shortest
+            # после FFmpeg: лишний хвост звука обрежет -shortest
             self.window.audio_recorder.stop_part()
 
     def _set_stop_buttons(self, stopping):
@@ -174,7 +161,7 @@ class RecordingController:
             self.close_recorder()
 
     def _begin_stop(self, callback=None, close_recorder=False):
-        """Запускает блокирующую остановку в Job; callback придёт в GUI-поток."""
+        """callback придёт в GUI-поток."""
         self.after_stop = callback
         self.stopping = True
         self._set_stop_buttons(True)
@@ -245,10 +232,10 @@ class RecordingController:
             return self.window.status.setText(self.window.t("no_encoder"))
         self.window.temp = Path(tempfile.mkdtemp(prefix="parts_", dir=self.window.folder))
         self.window.parts, self.window.elapsed, self.window.paused = [], 0.0, False
-        # настройку звука фиксируем на всю запись: галка во время записи недействительна
+        # настройку звука фиксируем на всю запись: галка во время записи не действует
         self.window.recorded_audio = self.window.audio_enabled()
         self.window.recorded_source = self.window.audio_source
-        # разрешение тоже фиксируем на всю запись: куски после паузы пишут тот же кадр
+        # разрешение фиксируем: куски после паузы пишут тот же кадр
         self.window.recorded_size = encoders.frame_size(self.window.screen_size(), self.window.video_height)
         self.window.zero_copy_off = self.window.scaled_in_memory = False
         self.start_part()
@@ -261,7 +248,6 @@ class RecordingController:
         self.window.status.setText(self.recording_status())
 
     def recording_status(self):
-        """Статус идущей записи: с размером кадра, если он выбран, и с причиной zero-copy."""
         if not self.window.recorded_size:
             return self.window.t("recording_no_audio" if not self.window.audio_enabled() else "recording")
         text = self.window.t("recording_size_no_audio" if not self.window.audio_enabled() else "recording_size",
@@ -282,7 +268,6 @@ class RecordingController:
             self.window.status.setText(self.recording_status())
 
     def finish(self, problem=None):
-        """Останавливает запись; куски склеиваются в фоне."""
         if self.finish_requested and problem is None:
             return
         self.finish_requested = True
@@ -318,7 +303,6 @@ class RecordingController:
         self.window.save_job.start()
 
     def saved(self, ok):
-        """Показываем результат и завершаем запрошенное закрытие только при успехе."""
         self.window.saving = False
         self.window.record_button.setEnabled(bool(self.window.encoder.currentText()))
         if ok:
@@ -348,9 +332,6 @@ class RecordingController:
         self.window.timer_label.adjustSize()
 
     def retry_without_zero_copy(self):
-        """Повторяет неудачный кусок через память и исключает неудачные секунды
-        из таймера записи.
-        """
         if self.stopping:
             return
         lost = time.monotonic() - self.window.since
@@ -359,7 +340,7 @@ class RecordingController:
 
     def _retry_stopped(self, lost, elapsed_before):
         added = self.window.elapsed - elapsed_before
-        # stop_part уже добавил время куска; исключаем и время его остановки
+        # stop_part уже добавил время куска; исключаем и время остановки
         self.window.elapsed -= max(lost, added)
         self.window.zero_copy_off = True
         print("Zero-copy не запустился, запись идёт через память", file=sys.stderr)

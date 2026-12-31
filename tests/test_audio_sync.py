@@ -1,9 +1,4 @@
-"""Проверка положения звука по времени захвата (`audio_capture.py`).
-
-Запуск без FFmpeg, Qt и WASAPI: `pyaudiowpatch` заменён подставным потоком.
-
-    python tests/test_audio_sync.py
-"""
+# подставной pyaudiowpatch: проверка идёт без FFmpeg, Qt и WASAPI
 import array
 import sys
 import tempfile
@@ -31,7 +26,6 @@ OUTPUT = {"index": 20, "defaultSampleRate": float(RATE), "maxOutputChannels": CH
 
 
 class FakeStream:
-    """Отдавает кадры только в окнами звука: тишину захват пропускает."""
 
     def __init__(self, direction, callback):
         self.direction, self.callback = direction, callback
@@ -41,17 +35,17 @@ class FakeStream:
 
     def _run(self):
         while not self.stop.wait(0.01):
-            if self.direction == "output":          # тихий поток вывода
+            if self.direction == "output":
                 self.callback(None, CHUNK, {}, 0)
                 continue
-            if mode[0] == "dead":                   # устройство пропало
+            if mode[0] == "dead":
                 continue
             for start, end in windows:
                 if not (start <= time.perf_counter() - T0[0] < end):
                     continue
                 data = LOUD * CHUNK
                 self.callback(data, CHUNK, {}, 0)
-                if mode[0] == "burst":              # кадры быстрее реального времени
+                if mode[0] == "burst":
                     self.callback(data, CHUNK, {}, 0)
 
     def close(self):
@@ -95,14 +89,7 @@ def check(name, got, want, tolerance=0.0):
 
 
 def track(path, merge=2):
-    """Длина дорожки и громкие отрезки в секундах: (секунды, [(начало, конец)]).
-
-    merge — сколько блоков тишины по 10 мс всё ещё считаются тем же звуком. Подставной
-    захват отдаёт кадры не ровно каждые 10 мс, а когда проснётся поток: на Windows
-    гранулярность таймера 15,6 мс, поэтому между своими же кадрами он оставляет узкие
-    щели, и без склейки один звук из 0,4 с распадался на два-три отрезка. Настоящая
-    тишина в проверке — 1,1 с, её merge не склеивает.
-    """
+    # таймер Windows квантуется 15,6 мс: между своими кадрами остаются узкие щели
     with wave.open(str(path)) as reader:
         frames, rate = reader.getnframes(), reader.getframerate()
         data = array.array("h")
@@ -122,7 +109,7 @@ def track(path, merge=2):
     if start is not None:
         raw.append((start / 100, blocks / 100))
     segments = []
-    for a, b in raw:                     # склеиваем отрезки через короткие щели
+    for a, b in raw:
         if segments and a - segments[-1][1] <= merge / 100:
             segments[-1] = (segments[-1][0], b)
         else:
@@ -131,14 +118,13 @@ def track(path, merge=2):
 
 
 def record(folder, name, sound, seconds, state="normal"):
-    """Кусок длительностью `seconds`: звук в окне `sound` (сек от старта видео)."""
     rec = audio_capture.AudioRecorder()
     windows[:] = [] if sound is None else [sound]
     mode[0] = state
     path = Path(folder) / f"{name}.wav"
     rec.start_part(path)
-    rec.anchor()                       # тот момент, когда стартует FFmpeg
-    T0[0] = time.perf_counter()
+    rec.anchor()                       # старт FFmpeg
+    T0[0] = time.perf_counter()            # с этого момента считаем и окна звука
     time.sleep(seconds)
     rec.stop_part()
     length, segments = track(path)
@@ -150,8 +136,6 @@ folder = Path(tempfile.mkdtemp(prefix="litecap-sync-"))
 print(f"файлы: {folder}")
 
 print("\n-- 1) захват пропускает тишину --")
-# В видео два звука: 0.30-0.70 и 1.80-2.20 с. Между ними 1.1 с тишины, которую
-# подставной захват не отдал ни одним кадром.
 rec_a = audio_capture.AudioRecorder()
 windows[:] = [(0.3, 0.7), (1.8, 2.2)]
 mode[0] = "normal"
@@ -185,18 +169,15 @@ if segments:
 check("лишние кадры отброшены", rec.overflow > 0, True)
 
 print("\n-- 4) метка «первый кадр видео» указывает в прошлое --")
-# Так работает litecap: FFmpeg запускается, первый его кадр происходит позже, и
-# момент этого кадра восстанавливается по выводу FFmpeg — на несколько сотен
-# миллисекунд НАЗАД от текущего времени. Звук, пришедший в этом окне, относится
-# к началу видео и обязан сохраниться; всё, что было раньше метки, отрезается.
+# метка первого кадра приходит в прошлое: звук до неё относится к началу видео
 rec = audio_capture.AudioRecorder()
-windows[:] = [(0.1, 0.5)]              # «в реальном времени»: тон с 0.1 по 0.5 с
+windows[:] = [(0.1, 0.5)]
 mode[0] = "normal"
 path = folder / "backdated.wav"
 rec.start_part(path)
-T0[0] = time.perf_counter()            # с этого момента считаем и окна звука
+T0[0] = time.perf_counter()
 time.sleep(0.4)
-rec.anchor(T0[0] + 0.2)                # первый кадр видео был через 0.2 с после старта
+rec.anchor(T0[0] + 0.2)
 time.sleep(1.0)
 rec.stop_part()
 length, segments = track(path)
@@ -211,7 +192,7 @@ rec.stop()
 
 print("\n-- 5) ручная поправка в миллисекундах --")
 rec = audio_capture.AudioRecorder()
-rec.set_offset(300)                    # звук позже на 0.3 с
+rec.set_offset(300)
 windows[:] = [(0.6, 1.0)]
 mode[0] = "normal"
 path = folder / "late300.wav"
@@ -228,7 +209,7 @@ check("дорожка выросла на поправку", length, 1.80, 0.20)
 rec.stop()
 
 rec = audio_capture.AudioRecorder()
-rec.set_offset(-300)                   # звук раньше на 0.3 с
+rec.set_offset(-300)
 windows[:] = [(0.6, 1.0)]
 mode[0] = "normal"
 path = folder / "early300.wav"

@@ -1,8 +1,3 @@
-"""Позиция и изображение курсора Windows поверх кадра предпросмотра.
-
-`placement()` — чистая арифметика без Qt; bytes в BGRA возвращаются без Qt,
-а окно само создаёт из них QImage.
-"""
 import ctypes
 import sys
 from ctypes import wintypes
@@ -14,12 +9,10 @@ DIB_RGB_COLORS = 0
 
 
 def placement(pos, hotspot, size, frame, target):
-    """Возвращает прямоугольник курсора в предпросмотре или `None`.
-    Масштаб берётся от кадра, а не от логических координат Qt.
-    """
     if not frame[0] or not frame[1] or not target[0] or not target[1]:
         return None
-    scale = min(target[0] / frame[0], target[1] / frame[1])   # предпросмотр с полями
+    # масштаб от кадра, а не от логических координат Qt; предпросмотр с полями
+    scale = min(target[0] / frame[0], target[1] / frame[1])
     x, y = pos
     if x < 0 or y < 0 or x >= frame[0] or y >= frame[1]:
         return None                          # курсор на другом мониторе или за краем
@@ -30,7 +23,6 @@ def placement(pos, hotspot, size, frame, target):
 
 
 def state():
-    """Возвращает `(x, y, дескриптор)` в физических пикселях или `None`."""
     if sys.platform != "win32":
         return None
 
@@ -47,9 +39,6 @@ def state():
 
 
 def pixels(handle):
-    """Возвращает BGRA курсора через DrawIconEx.
-    Пустая альфа означает необходимость запасной стрелки.
-    """
     if sys.platform != "win32":
         return None
 
@@ -113,7 +102,7 @@ def pixels(handle):
             user32.ReleaseDC(0, screen)
     finally:
         _release(icon)
-    if not data or not any(data[3::4]):
+    if not data or not any(data[3::4]):      # пустая альфа — нужна запасная стрелка
         return None
     return width, height, icon.xHotspot, icon.yHotspot, data
 

@@ -1,4 +1,3 @@
-"""Общие константы приложения."""
 import os
 
 APP_NAME = "LiteCap"
