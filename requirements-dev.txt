@@ -1,0 +1,5 @@
+# Build extras on top of the runtime list: pip install -r requirements-dev.txt
+# pyinstaller packs dist/LiteCap from LiteCap.spec, the same way Actions does it.
+-r requirements.txt
+pyinstaller>=6.22,<7
+ruff>=0.17,<1
