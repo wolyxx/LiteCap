@@ -7,7 +7,7 @@ from PySide6.QtMultimedia import QMediaCaptureSession, QScreenCapture, QVideoSin
 from PySide6.QtWidgets import QApplication, QLabel
 
 from . import cursor
-from .config import PREVIEW_REPORT, PREVIEW_WIDTH
+from .config import PREVIEW_WIDTH
 
 
 class Preview(QLabel):
@@ -72,13 +72,10 @@ class PreviewController:
         window.preview_timer = QTimer(window, timeout=self.grab_preview)
         # обычный таймер Windows квантуется ~15.6 мс: 60 FPS превращаются в 55
         window.preview_timer.setTimerType(Qt.PreciseTimer)
-        window.preview_report = QTimer(window, interval=PREVIEW_REPORT * 1000,
-                                       timeout=self.report_preview_rate)
 
     def stop_capture(self):
         self.window.screen_capture.stop()
         self.window.preview_timer.stop()
-        self.window.preview_report.stop()
 
     def preview_rate(self):
         if self.window.preview_fps_auto.isChecked():
@@ -103,7 +100,6 @@ class PreviewController:
         self.window.preview.setText("")
         self.set_preview_rate()
         self.window.preview_timer.start()
-        self.window.preview_report.start()
         if not self.window.capture_checked or self.window.capture_frames:
             self.window.screen_capture.start()
             if not self.window.capture_checked:
@@ -163,9 +159,7 @@ class PreviewController:
         self.window.capture_frames += 1     # по счётчику выбирают запасной путь
         if self.window.preview.busy():
             # поток интерфейса не справляется: кадр пропускаем, не накапливаем
-            self.window.preview_skipped += 1
             return
-        self.window.preview_frames += 1
         self.window.preview_timer.stop()
         self.window.frame_size = (image.width(), image.height())
         canvas = self.paint_frame(image)
@@ -174,9 +168,7 @@ class PreviewController:
 
     def grab_preview(self):
         if self.window.preview.busy():
-            self.window.preview_skipped += 1
             return
-        self.window.preview_frames += 1
         shot = QApplication.primaryScreen().grabWindow(0)
         self.window.frame_size = (shot.width(), shot.height())
         canvas = self.paint_frame(shot)
@@ -255,11 +247,6 @@ class PreviewController:
         if not self.window.preview_enabled or self.window.dragging:
             return
         self.window.preview_timer.start()
-        self.window.preview_report.start()
-
-    def report_preview_rate(self):
-        self.window.preview_frames = 0
-        self.window.preview_skipped = 0
 
     def toggle_preview(self):
         self.window.preview_enabled = not self.window.preview_enabled

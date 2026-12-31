@@ -54,10 +54,8 @@ class LiteCap(QWidget):
         self.language = self.settings_store.value("language", strings.DEFAULT)
         self.texts = strings.texts(self.language)
         self.preview_enabled = self.settings_store.value("preview", True, bool)
-        self.preview_frames = 0
         self.preview_fps = 0
         self.frame_size = ()         # физические пиксели
-        self.preview_skipped = 0
         self.canvas = None           # переиспользуемый буфер
         self.cursor_cache = {}       # картинки по дескриптору GDI
         self.cursor_fallback = False
