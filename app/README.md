@@ -1,21 +1,23 @@
-# app
+# App
 
-Код программы. Запуск — `python litecap.py` или `python -m app.main`.
+Run with `python litecap.py` or `python -m app.main`.
 
-- `main.py` — запуск `QApplication`; `LiteCap` импортируется отсюда для совместимости.
-- `window.py` — окно, его состояние, перетаскивание и закрытие.
-- `settings.py` — диалог настроек и сохранение их значений.
-- `preview.py` — виджет предпросмотра и контроллер захвата кадров.
-- `recording.py` — куски FFmpeg, звук, пауза и склейка записей.
-- `probe.py` — фоновая проверка кодировщиков и звуковых устройств.
-- `jobs.py` — фоновые задачи с результатом через Qt-сигналы.
-- `resources.py` — поиск `assets` и загрузка иконки.
-- `encoders.py` — кодировщики и сборка команды FFmpeg.
-- `audio_capture.py` — звук WASAPI, кадры расставлены по времени захвата.
-- `cursor.py` — курсор поверх кадра предпросмотра.
-- `video_clock.py` — момент первого видеокадра из вывода `-progress`.
-- `windows.py` — вызовы Windows API.
-- `config.py` — общие константы приложения.
-- `strings.py` — тексты интерфейса: `en` и `ru`.
-- `ico.py` — чтение PNG-записей ICO, когда нет плагина `qico`.
-- `__init__.py` — ничего не импортирует: так модули читаются тестами без PySide6.
+| File | Purpose |
+|---|---|
+| `main.py` | entry point |
+| `window.py` | main window |
+| `settings.py` | settings dialog |
+| `preview.py` | live preview |
+| `recording.py` | recording, pause, joining parts |
+| `probe.py` | encoder and audio detection |
+| `jobs.py` | background tasks |
+| `encoders.py` | encoders and FFmpeg arguments |
+| `audio_capture.py` | WASAPI desktop audio |
+| `video_clock.py` | first video frame timing |
+| `cursor.py` | cursor in the preview |
+| `windows.py` | Windows API calls |
+| `resources.py` | assets and icon loading |
+| `ico.py` | ICO reader |
+| `config.py` | shared constants |
+| `strings.py` | UI texts (en, ru) |
+| `__init__.py` | package marker, keep free of imports |
