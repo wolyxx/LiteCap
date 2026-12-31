@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.idea/
+.vscode/
+build/
+dist/
+
+# артефакты сборки релиза: архив и хеш создаёт .github/workflows/build.yml
+*.zip
+SHA256.txt
