@@ -1,0 +1,138 @@
+# Сборка Windows-версии LiteCap и публикация релиза.
+#
+# Тег v* (или запуск вручную) собирает exe на Windows-раннере GitHub тем же LiteCap.spec,
+# что и локально, прогоняет проверки из tests/, упаковывает dist\LiteCap в архив и крепит
+# его к релизу. Локальная сборка не меняется: pyinstaller LiteCap.spec.
+# Прогон без выкладки в релизы:
+#   gh workflow run "Сборка exe" --ref main -f version=v1.0.0 -f publish=no
+name: Сборка exe
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Имя релиза, например v1.0.0 (по умолчанию — имя refs)
+        required: false
+        default: ""
+      publish:
+        description: Выкладывать архив в релизы («нет» — просто собрать и проверить)
+        required: false
+        default: "yes"
+        type: choice
+        options:
+          - "yes"
+          - "no"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      # Лог раннера в UTF-8: иначе Python пишет отчёт проверок в OEM-кодировке консоли,
+      # и русские строки в логе превращаются в вопросительные знаки.
+      PYTHONIOENCODING: utf-8
+
+    steps:
+      - name: Код
+        uses: actions/checkout@v4
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Зависимости
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Проверки
+        shell: pwsh
+        run: |
+          # Упавшую проверку видно только в аннотациях: лог раннера лежит на другом хосте
+          # и выгрузить его можно не всегда. Поэтому последние строки вывода печатаем
+          # отдельными ::error::-аннотациями.
+          $fails = 0
+          Get-ChildItem tests\test_*.py | ForEach-Object {
+            $name = $_.Name
+            Write-Host "-- $name"
+            $out = @(python $_.FullName 2>&1 | ForEach-Object { "$_" })
+            $code = $LASTEXITCODE
+            $out | Write-Host
+            if ($code -ne 0) {
+              $fails += 1
+              Write-Host "::error::$name завершился с кодом $code"
+              $re = "^(FAIL|ИТОГ|Traceback|[A-Za-z]+Error)"
+              $bad = @($out | Where-Object { $_ -match $re })
+              if ($bad.Count -eq 0) { $bad = @($out | Select-Object -Last 3) }
+              foreach ($line in @($bad | Select-Object -First 6)) {
+                Write-Host "::error::$name — $($line -replace '%', '%25')"
+              }
+            }
+          }
+          if ($fails -ne 0) { throw "упало проверок: $fails" }
+
+      - name: Сборка
+        run: pyinstaller --noconfirm --clean LiteCap.spec
+
+      - name: Проверка результата
+        shell: pwsh
+        run: |
+          # Сам exe на раннере не запускаем: это GUI, окно открылось бы и висело до
+          # таймаута. Проверяем только то, что легло на диск.
+          if (-not (Test-Path dist\LiteCap\LiteCap.exe)) { throw "LiteCap.exe не собран" }
+          if (-not (Test-Path dist\LiteCap\_internal\assets\icon.ico)) {
+            throw "значок не попал в _internal\assets"
+          }
+          Get-ChildItem -Recurse dist\LiteCap | Measure-Object -Sum Length |
+            Select-Object Count, @{n = "MB"; e = { [math]::Round($_.Sum / 1MB, 1) }}
+
+      - name: Имя релиза
+        id: tag
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          # имя ветки с косой чертой для файла архива не годится
+          tag="${INPUT_VERSION:-${GITHUB_REF_NAME//\//-}}"
+          # ведущая v в имени файла лишняя: в релизах уже лежит LiteCap-1.0.0-win64.zip.
+          # снимаем только v перед цифрой, иначе v-probe3 превратится в -probe3.
+          base="$tag"
+          case "$base" in v[0-9]*) base="${base#v}" ;; esac
+          echo "value=$tag" >> "$GITHUB_OUTPUT"
+          echo "zip=LiteCap-$base-win64.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Архив
+        shell: pwsh
+        run: |
+          $zip = "${{ steps.tag.outputs.zip }}"
+          Compress-Archive -Path dist\LiteCap -DestinationPath $zip -Force
+          "$((Get-FileHash $zip -Algorithm SHA256).Hash) *$zip" |
+            Out-File -Encoding ascii SHA256.txt
+          Get-Content SHA256.txt
+
+      - name: Релиз
+        if: github.event_name == 'push' || inputs.publish == 'yes'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.value }}
+          ZIP: ${{ steps.tag.outputs.zip }}
+        run: |
+          gh release create "$TAG" "$ZIP" SHA256.txt --target "$GITHUB_SHA" \
+            --title "LiteCap $TAG" --notes-file .github/release-notes.md --latest \
+            || {
+              # релиз уже есть — обновляем заголовок, текст и ассеты на места
+              gh release edit "$TAG" --title "LiteCap $TAG" \
+                --notes-file .github/release-notes.md --latest
+              gh release upload "$TAG" "$ZIP" SHA256.txt --clobber
+            }
+          gh release view "$TAG"
