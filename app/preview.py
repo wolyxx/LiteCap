@@ -7,34 +7,14 @@ from PySide6.QtMultimedia import QMediaCaptureSession, QScreenCapture, QVideoSin
 from PySide6.QtWidgets import QApplication, QLabel
 
 from . import cursor
-from .config import PREVIEW_REPORT, PREVIEW_STAGES, PREVIEW_STATS, PREVIEW_WIDTH
-
-
-class StageTime:
-
-    def __init__(self):
-        self.total = self.worst = self.count = 0.0
-
-    def note(self, seconds):
-        ms = seconds * 1000
-        self.total += ms
-        self.count += 1
-        self.worst = max(self.worst, ms)
-
-    def take(self):
-        if not self.count:
-            return "нет"
-        line = f"{self.total / self.count:.1f}/{self.worst:.1f}"
-        self.__init__()
-        return line
+from .config import PREVIEW_REPORT, PREVIEW_WIDTH
 
 
 class Preview(QLabel):
     """QPixmap.fromImage на каждый кадр добавил бы лишнюю копию буфера."""
 
-    def __init__(self, on_paint=None, **kwargs):
+    def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.on_paint = on_paint
         self.image = None
         self.pending = False        # кадр передан, но ещё не нарисован
         self.marked = 0.0
@@ -64,7 +44,6 @@ class Preview(QLabel):
             width, height = float(self.width()), self.width() / aspect
         else:
             width, height = self.height() * aspect, float(self.height())
-        start = time.perf_counter()
         painter = QPainter(self)
         # сглаживание только при уменьшении: иначе 480 неотличимо от 720
         painter.setRenderHint(QPainter.SmoothPixmapTransform,
@@ -73,8 +52,6 @@ class Preview(QLabel):
                                  width, height), self.image)
         painter.end()
         self.pending = False
-        if self.on_paint is not None:
-            self.on_paint(time.perf_counter() - start)
 
 
 class PreviewController:
@@ -168,9 +145,6 @@ class PreviewController:
         box = self.buffer_box()
         if self.window.canvas is None or (self.window.canvas.width(), self.window.canvas.height()) != box:
             self.window.canvas = QImage(box[0], box[1], QImage.Format_RGB32)
-            frame = self.preview_frame()
-            print(f"Предпросмотр: кадр {frame[0]}x{frame[1]} -> буфер {box[0]}x{box[1]} "
-                  f"({self.preview_width()} px)", file=sys.stderr)
         painter = QPainter(self.window.canvas)
         # без сглаживания в буфер попадает каждая n-я строка
         painter.setRenderHint(QPainter.SmoothPixmapTransform, source.width() > box[0])
@@ -182,18 +156,8 @@ class PreviewController:
         self.paint_cursor(self.window.canvas)
         return self.window.canvas
 
-    def note(self, stage, start):
-        if PREVIEW_STATS:
-            self.window.stages[stage].note(time.perf_counter() - start)
-
-    def note_paint(self, seconds):
-        self.window.stages["paint"].note(seconds)
-
     def show_frame(self, frame):
-        start = time.perf_counter()
         image = frame.toImage()
-        self.note("frame", start)
-        self.window.preview_arrived += 1
         if image.isNull():
             return
         self.window.capture_frames += 1     # по счётчику выбирают запасной путь
@@ -204,9 +168,7 @@ class PreviewController:
         self.window.preview_frames += 1
         self.window.preview_timer.stop()
         self.window.frame_size = (image.width(), image.height())
-        start = time.perf_counter()
         canvas = self.paint_frame(image)
-        self.note("scale", start)
         self.window.preview.show_image(canvas)
         self.move_timer_label()
 
@@ -215,13 +177,9 @@ class PreviewController:
             self.window.preview_skipped += 1
             return
         self.window.preview_frames += 1
-        start = time.perf_counter()
         shot = QApplication.primaryScreen().grabWindow(0)
-        self.note("frame", start)
         self.window.frame_size = (shot.width(), shot.height())
-        start = time.perf_counter()
         canvas = self.paint_frame(shot)
-        self.note("scale", start)
         self.window.preview.show_image(canvas)
         self.move_timer_label()
 
@@ -300,20 +258,8 @@ class PreviewController:
         self.window.preview_report.start()
 
     def report_preview_rate(self):
-        fps = self.window.preview_frames / PREVIEW_REPORT
         self.window.preview_frames = 0
-        skipped, self.window.preview_skipped = self.window.preview_skipped, 0
-        way = "QScreenCapture" if self.window.capture_frames else "grabWindow"
-        frame = "x".join(str(value) for value in self.window.frame_size) or "нет"
-        shown = f"{self.window.canvas.width()}x{self.window.canvas.height()}" if self.window.canvas else "нет"
-        line = (f"Предпросмотр: {fps:.1f} FPS из {self.preview_rate()} ({way}, кадр {frame}, "
-                f"буфер {shown}, пропуск {skipped})")
-        if PREVIEW_STATS:
-            arrived = self.window.preview_arrived / PREVIEW_REPORT
-            self.window.preview_arrived = 0
-            stages = ", ".join(f"{name} {self.window.stages[name].take()} мс" for name in PREVIEW_STAGES)
-            line += f"\nСтадии: {stages}, вход {arrived:.1f} FPS"
-        print(line, file=sys.stderr)
+        self.window.preview_skipped = 0
 
     def toggle_preview(self):
         self.window.preview_enabled = not self.window.preview_enabled

@@ -66,13 +66,8 @@ class AudioRecorder:
         self.shift_ms = 0       # ручная поправка, мс; положительная — позже
         self.shift = 0
         self.written = 0
-        self.pad = 0
         self.dropped = 0
         self.overflow = 0
-        self.frames = 0
-        self.gap = 0.0
-        self.last = 0.0
-        self.started = 0.0
         self.thread = threading.Thread(target=self._drain, daemon=True)
         self.thread.start()
 
@@ -86,10 +81,8 @@ class AudioRecorder:
             self.channels = loopback["maxInputChannels"]
             self.output_rate = int(output["defaultSampleRate"])
             self.output_channels = output["maxOutputChannels"]
-            self.started = time.perf_counter()
-            self.frames, self.gap, self.last = 0, 0.0, self.started
             self.zero, self.written = None, 0
-            self.pad, self.dropped, self.overflow = 0, 0, 0
+            self.dropped, self.overflow = 0, 0
             self.shift = int(self.shift_ms / 1000 * self.rate)
             if self.output_rate != self.rate:
                 print(f"Частоты loopback ({self.rate} Гц) и устройства вывода "
@@ -111,7 +104,6 @@ class AudioRecorder:
                 return
             if self.zero is None:
                 self.anchor()   # метку так и не получили: считаем началом текущий момент
-            self.gap = max(self.gap, time.perf_counter() - self.last)
             while True:
                 try:
                     item = self.queue.get_nowait()
@@ -122,7 +114,6 @@ class AudioRecorder:
                 self._write(*item)
             self._pad_to_now()
             self.close_writer()
-            self._report()
 
     def set_offset(self, ms):
         self.shift_ms = int(ms)
@@ -136,7 +127,6 @@ class AudioRecorder:
                 return          # якорь ставится один раз на кусок
             self.zero = at if at is not None else time.perf_counter()
             self.written = 0
-            self.last = time.perf_counter()
 
     def stop(self):
         self.stop_part()
@@ -197,8 +187,6 @@ class AudioRecorder:
     def _callback(self, in_data, frame_count, time_info, status):
         # поток PortAudio: здесь нельзя блокироваться и брать блокировку
         now = time.perf_counter()
-        self.last = now
-        self.frames += frame_count
         # метка — начало блока: callback отдаёт уже отыгранное
         self.queue.put((now - frame_count / self.rate, in_data))
         while self.zero is None and self.queue.qsize() > PRE_ANCHOR_BLOCKS:
@@ -230,7 +218,6 @@ class AudioRecorder:
             frames = limit - position
         if position > self.written:
             self.writer.writeframes(ZERO * (position - self.written) * self.channels * 2)
-            self.pad += position - self.written
         self.writer.writeframes(data)
         self.written = position + frames
 
@@ -240,7 +227,6 @@ class AudioRecorder:
         now = int((time.perf_counter() - self.zero) * self.rate) + self.shift
         if now > self.written:
             self.writer.writeframes(ZERO * (now - self.written) * self.channels * 2)
-            self.pad += now - self.written
             self.written = now
 
     def _silence(self, in_data, frame_count, time_info, status):
@@ -260,11 +246,8 @@ class AudioRecorder:
             with self.lock:
                 if self.stopped:
                     break
-                if self.writer is not None and self.zero is not None:
-                    # перерыв считаем здесь: в простое callback не вызывается
-                    self.gap = max(self.gap, time.perf_counter() - self.last)
-                    if data is not None:
-                        self._write(*data)
+                if self.writer is not None and self.zero is not None and data is not None:
+                    self._write(*data)
                 now = time.monotonic()
                 if now - last_check > 1.0:
                     last_check = now
@@ -286,14 +269,3 @@ class AudioRecorder:
             self.output_index = self.pa.get_default_wasapi_device(d_out=True)["index"]
             self._open_streams()
 
-    def _report(self):
-        seconds = time.perf_counter() - self.started
-        if seconds <= 0:
-            return
-        print(f"Звук куска: дорожка {self.written / self.rate:.2f} с при {seconds:.2f} с, "
-              f"тишины добавлено {self.pad / self.rate:.2f} с, "
-              f"до старта видео {self.dropped / self.rate:.2f} с, "
-              f"сверх времени {self.overflow / self.rate:.2f} с, "
-              f"поправка {self.shift_ms} мс, "
-              f"макс перерыв {self.gap:.2f} с, {self.rate} Гц, {self.channels} канала",
-              file=sys.stderr)

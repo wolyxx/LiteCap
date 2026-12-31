@@ -15,8 +15,8 @@ from PySide6.QtWidgets import (
 )
 
 from . import encoders, resources, strings
-from .config import APP_NAME, PREVIEW_STAGES, PREVIEW_STATS
-from .preview import Preview, PreviewController, StageTime
+from .config import APP_NAME
+from .preview import Preview, PreviewController
 from .probe import ProbeController
 from .recording import RecordingController
 from .settings import Settings
@@ -58,15 +58,12 @@ class LiteCap(QWidget):
         self.preview_fps = 0
         self.frame_size = ()         # физические пиксели
         self.preview_skipped = 0
-        self.preview_arrived = 0
-        self.stages = {name: StageTime() for name in PREVIEW_STAGES}
         self.canvas = None           # переиспользуемый буфер
         self.cursor_cache = {}       # картинки по дескриптору GDI
         self.cursor_fallback = False
         self.hwnd = 0                # для SetWindowCompositionAttribute
         self.blur = True             # LITECAP_NO_BLUR выключает
         self.dragging = False
-        self.drag_reported = False
         self.preview_controller = PreviewController(self)
         self.recording_controller = RecordingController(self)
         self.probe_controller = ProbeController(self)
@@ -87,8 +84,7 @@ class LiteCap(QWidget):
             top.addWidget(self.button(text, action))
         root.addLayout(top)
 
-        self.preview = Preview(objectName="preview", alignment=Qt.AlignCenter,
-                               on_paint=self.preview_controller.note_paint if PREVIEW_STATS else None)
+        self.preview = Preview(objectName="preview", alignment=Qt.AlignCenter)
         self.preview.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         root.addWidget(self.preview, 1)
         self.timer_label = QLabel("00:00:00", self.preview, objectName="timer")
@@ -204,9 +200,6 @@ class LiteCap(QWidget):
         if self.blur:
             self.blur = False
             set_blur(self.hwnd, False)
-        if not self.drag_reported:
-            self.drag_reported = True
-            print("Перетаскивание: захват предпросмотра и размытие выключены", file=sys.stderr)
 
     def end_drag(self):
         if not self.dragging:

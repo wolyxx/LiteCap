@@ -50,7 +50,6 @@ def main():
     window.hwnd = int(window.winId())
     if os.environ.get("LITECAP_NO_BLUR"):
         window.blur = False
-        print("Размытие выключено переменной LITECAP_NO_BLUR", file=sys.stderr)
     else:
         enable_blur(window.hwnd)
     return app.exec()

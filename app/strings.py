@@ -1,4 +1,3 @@
-
 DEFAULT = "en"
 LANGUAGES = {"en": "English", "ru": "Русский"}
 

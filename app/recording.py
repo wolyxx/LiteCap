@@ -96,9 +96,6 @@ class RecordingController:
 
     def on_video_start(self, at, delay, clamped):
         """вызывается потоком чтения stdout FFmpeg."""
-        note = " (оценка ушла в прошлое, взято время запуска)" if clamped else ""
-        print(f"Первый кадр видео: через {delay * 1000:.0f} мс после запуска FFmpeg{note}",
-              file=sys.stderr)
         if self.window.audio_recorder is not None:
             self.window.audio_recorder.anchor(at)
 

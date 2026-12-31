@@ -25,19 +25,14 @@ def load_icon(path):
     icon = QIcon(str(path))
     # на Windows панель задач берёт значок не только из setWindowIcon()
     icon.addFile(str(path))
-    sizes = " ".join(f"{size.width()}x{size.height()}" for size in icon.availableSizes())
-    if sizes:
-        print(f"Значок: {path.name}, размеры {sizes}", file=sys.stderr)
+    if icon.availableSizes():
         return icon
     fallback = QIcon()
     for _width, _height, data in ico_file.entries(path):
         pixmap = QPixmap()
         if pixmap.loadFromData(data, "PNG"):
             fallback.addPixmap(pixmap)
-    sizes = " ".join(f"{size.width()}x{size.height()}" for size in fallback.availableSizes())
-    if sizes:
-        print(f"Значок: Qt не прочитал {path.name} как ICO, собран из PNG-записей: {sizes}",
-              file=sys.stderr)
+    if fallback.availableSizes():
         fallback.addFile(str(path))
         return fallback
     print(f"Значок: {path.name} ({path.stat().st_size} байт) не читается", file=sys.stderr)
@@ -51,8 +46,6 @@ def set_app_icon(app):
     if path is None:
         print("Значок: icon.ico не найден рядом с программой", file=sys.stderr)
         return
-    where = "сборка" if getattr(sys, "frozen", False) else "исходники"
-    print(f"Значок: ищу в {where}, файл {path}", file=sys.stderr)
     APP_ICON = load_icon(path)
     if APP_ICON is not None:
         app.setWindowIcon(APP_ICON)
