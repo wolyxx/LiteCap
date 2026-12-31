@@ -1,7 +1,4 @@
-"""Разбор PNG-записей из ICO без зависимости от Qt-плагина.
-
-Fallback для QIcon: в собранном exe плагин qico может отсутствовать, а png — нет.
-"""
+# запасной путь для QIcon: в собранном exe может не быть плагина qico
 import struct
 
 PNG = b"\x89PNG"
@@ -9,9 +6,6 @@ ENTRY = 16
 
 
 def entries(path):
-    """Возвращает PNG-записи ICO от меньшей к большей.
-    BMP-записи читаются только через QIcon.
-    """
     data = path.read_bytes()
     if len(data) < 6:
         return []

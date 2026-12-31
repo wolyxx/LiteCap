@@ -1,4 +1,3 @@
-"""Фоновые задачи с результатом через Qt-сигналы."""
 import sys
 import threading
 
@@ -6,8 +5,6 @@ from PySide6.QtCore import QObject, Signal
 
 
 class Job(QObject):
-    """Работа в отдельном потоке: результат приходит сигналом в главный поток."""
-
     done = Signal(object)
     failed = Signal()
 
@@ -22,6 +19,6 @@ class Job(QObject):
         try:
             self.done.emit(self.work())
         except Exception as error:
-            # иначе ошибка умрёт в потоке, и окно останется в ожидаемом состоянии
+            # иначе ошибка умрёт в потоке, а окно зависнет в ожидании
             print(f"Фоновая задача не выполнилась: {error!r}", file=sys.stderr)
             self.failed.emit()

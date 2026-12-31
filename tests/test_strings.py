@@ -1,7 +1,3 @@
-"""Проверка ключей и переводов интерфейса в `strings.py`.
-
-    python tests/test_strings.py
-"""
 import re
 import sys
 from pathlib import Path

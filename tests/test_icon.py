@@ -1,7 +1,3 @@
-"""Проверка разбора ICO (`ico.py`) на иконке репозитория и синтетических файлах.
-
-    python tests/test_icon.py
-"""
 import struct
 import sys
 import tempfile
@@ -25,7 +21,6 @@ def check(name, got, want):
 
 
 def build(entries, kind=1, reserved=0, truncate=None):
-    """Файл ICO из записей [(ширина, высота, данные)] — для проверки разбора."""
     head = struct.pack("<HHH", reserved, kind, len(entries))
     body, catalog = b"", b""
     for width, height, data in entries:
@@ -37,7 +32,6 @@ def build(entries, kind=1, reserved=0, truncate=None):
 
 
 def png(size):
-    """Минимальный PNG-заголовок с нужной шириной — для разбора достаточно IHDR."""
     return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(
         ">IIBBBBB", size, size, 8, 6, 0, 0, 0)
 

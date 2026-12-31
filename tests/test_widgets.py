@@ -1,9 +1,4 @@
-"""Проверка типов виджетов и helpers в `settings.py`.
-
-Без Qt структура проверяется через AST; сигналы и создание виджетов требуют Windows/Qt.
-
-    python tests/test_widgets.py
-"""
+# без Qt структура проверяется через AST
 import ast
 import sys
 from pathlib import Path
@@ -34,7 +29,6 @@ def check(name, got, want):
 
 
 def self_attr(node):
-    """Имя из `self.Имя`, иначе None."""
     if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) \
        and node.value.id == "self":
         return node.attr
@@ -74,7 +68,6 @@ print("\n-- помощники --")
 
 
 def helper_methods(function):
-    """Методы, которые помощник вызывает на своём аргументе."""
     param = function.args.args[1].arg if len(function.args.args) > 1 else None
     if param is None:
         return set()

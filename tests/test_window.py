@@ -1,7 +1,3 @@
-"""Проверка закрытия окна и горячей клавиши F9 без Windows/Qt.
-
-    python tests/test_window.py
-"""
 import ast
 import contextlib
 import io

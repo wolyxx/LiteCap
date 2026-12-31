@@ -1,7 +1,3 @@
-"""Поведенческие проверки контроллера записи без FFmpeg и Qt.
-
-    python tests/test_recording.py
-"""
 import sys
 import tempfile
 from pathlib import Path

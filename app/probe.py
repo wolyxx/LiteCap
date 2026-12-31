@@ -1,4 +1,3 @@
-"""Фоновая проверка кодировщиков и источников звука."""
 import subprocess
 import sys
 
@@ -9,7 +8,6 @@ from .windows import NOWIN
 
 
 def find_audio_device():
-    """Ищет виртуальное устройство, которое отдаёт в dshow звук компьютера."""
     command = ["ffmpeg", "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"]
     result = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace",
                             creationflags=NOWIN)
@@ -17,8 +15,6 @@ def find_audio_device():
 
 
 class ProbeController:
-    """Проверяет возможности FFmpeg и звука без блокировки окна."""
-
     def __init__(self, window):
         self.window = window
 

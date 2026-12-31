@@ -1,4 +1,3 @@
-"""Окно LiteCap: виджеты, состояние и работа с Windows."""
 import sys
 from pathlib import Path
 
@@ -16,8 +15,8 @@ from PySide6.QtWidgets import (
 )
 
 from . import encoders, resources, strings
-from .config import APP_NAME, PREVIEW_STAGES, PREVIEW_STATS
-from .preview import Preview, PreviewController, StageTime
+from .config import APP_NAME
+from .preview import Preview, PreviewController
 from .probe import ProbeController
 from .recording import RecordingController
 from .settings import Settings
@@ -40,34 +39,29 @@ class LiteCap(QWidget):
         self.recording = self.paused = False
         self.parts, self.elapsed, self.since = [], 0.0, 0.0
         self.temp = self.output = None
-        self.audio_sources = []        # доступные способы звука: [(название, ключ)]
-        self.recorded_size = None      # размер кадра этой записи, None — весь экран
-        self.zero_copy_used = False    # zero-copy, с которым реально запустили FFmpeg
-        self.zero_copy_off = False     # zero-copy отключён на всю запись
-        self.scaled_in_memory = False  # выбранный масштаб потребовал память
-        self.audio_source = None       # выбранный в настройках способ
-        self.recorded_source = None    # способ этой записи
-        self.audio_recorder = None     # AudioRecorder во время записи через WASAPI
-        self.recorded_audio = False    # звук нужен был на этой записи
+        self.audio_sources = []        # [(название, ключ)]
+        self.recorded_size = None      # None — весь экран
+        self.zero_copy_used = False
+        self.zero_copy_off = False
+        self.scaled_in_memory = False
+        self.audio_source = None
+        self.recorded_source = None
+        self.audio_recorder = None
+        self.recorded_audio = False
         self.saving = self.closing = self.probing = False
         self.problem = None
         self.settings_store = QSettings("LiteCap", "LiteCap")
         self.language = self.settings_store.value("language", strings.DEFAULT)
         self.texts = strings.texts(self.language)
         self.preview_enabled = self.settings_store.value("preview", True, bool)
-        self.preview_frames = 0      # кадров предпросмотра ПОКАЗАНО за интервал замера
-        self.preview_fps = 0         # последняя применённая частота захвата
-        self.frame_size = ()         # размер полученного кадра, физические пиксели
-        self.preview_skipped = 0     # кадров пропущено, пока прошлый не нарисован
-        self.preview_arrived = 0     # кадров ОТДАНО захватом за интервал, для сравнения с показом
-        self.stages = {name: StageTime() for name in PREVIEW_STAGES}
-        self.canvas = None           # переиспользуемый буфер предпросмотра
-        self.cursor_cache = {}       # картинки курсора по дескриптору GDI
-        self.cursor_fallback = False # предупреждали ли про запасную стрелку
-        self.hwnd = 0                # окно для SetWindowCompositionAttribute
-        self.blur = True             # размытие включено (LITECAP_NO_BLUR=1 выключает)
-        self.dragging = False        # окно двигают прямо сейчас
-        self.drag_reported = False
+        self.preview_fps = 0
+        self.frame_size = ()         # физические пиксели
+        self.canvas = None           # переиспользуемый буфер
+        self.cursor_cache = {}       # картинки по дескриптору GDI
+        self.cursor_fallback = False
+        self.hwnd = 0                # для SetWindowCompositionAttribute
+        self.blur = True             # LITECAP_NO_BLUR выключает
+        self.dragging = False
         self.preview_controller = PreviewController(self)
         self.recording_controller = RecordingController(self)
         self.probe_controller = ProbeController(self)
@@ -88,8 +82,7 @@ class LiteCap(QWidget):
             top.addWidget(self.button(text, action))
         root.addLayout(top)
 
-        self.preview = Preview(objectName="preview", alignment=Qt.AlignCenter,
-                               on_paint=self.preview_controller.note_paint if PREVIEW_STATS else None)
+        self.preview = Preview(objectName="preview", alignment=Qt.AlignCenter)
         self.preview.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         root.addWidget(self.preview, 1)
         self.timer_label = QLabel("00:00:00", self.preview, objectName="timer")
@@ -144,11 +137,9 @@ class LiteCap(QWidget):
         self.probe_controller.probe()
 
     def t(self, key, **fields):
-        """Текст по ключу на текущем языке интерфейса."""
         return self.texts[key].format(**fields)
 
     def retranslate(self):
-        """Обновляет подписи окна и статус после смены языка."""
         self.record_button.setText(self.t("stop") if self.recording else self.t("start"))
         self.settings_button.setText(self.t("settings"))
         self.settings_ui.retranslate()
@@ -164,11 +155,9 @@ class LiteCap(QWidget):
             self.show_idle_status()
 
     def audio_enabled(self):
-        """Пишется ли звук рабочего стола с текущими настройками."""
         return self.sound.isChecked() and bool(self.audio_source)
 
     def screen_size(self):
-        """Возвращает физический размер основного экрана."""
         screen = QApplication.primaryScreen()
         if screen is None:
             return None
@@ -192,9 +181,7 @@ class LiteCap(QWidget):
             self.windowHandle().startSystemMove()
 
     def nativeEvent(self, eventType, message):
-        """Реакция на WM_ENTERSIZEMOVE/WM_EXITSIZEMOVE: на время перетаскивания
-        предпросмотр и размытие выключаются, иначе окно идёт рывками.
-        """
+        """на время перетаскивания гасим захват и блюр, иначе окно идёт рывками."""
         if event_type(eventType) == "windows_generic_MSG":
             kind = message_id(message)
             if kind == WM_ENTERSIZEMOVE:
@@ -204,7 +191,6 @@ class LiteCap(QWidget):
         return super(LiteCap, self).nativeEvent(eventType, message)
 
     def begin_drag(self):
-        """Начали двигать окно: захват экрана и размытие стоп, картинка остаётся."""
         if self.dragging:
             return
         self.dragging = True
@@ -212,12 +198,8 @@ class LiteCap(QWidget):
         if self.blur:
             self.blur = False
             set_blur(self.hwnd, False)
-        if not self.drag_reported:
-            self.drag_reported = True
-            print("Перетаскивание: захват предпросмотра и размытие выключены", file=sys.stderr)
 
     def end_drag(self):
-        """Окно отпустили: возвращаем размытие и, если предпросмотр включён, захват."""
         if not self.dragging:
             return
         self.dragging = False
@@ -239,7 +221,6 @@ class LiteCap(QWidget):
         self.settings.exec()
 
     def show_idle_status(self):
-        """Статус, когда запись не идёт."""
         if self.probing:
             self.status.setText(self.t("checking"))
         elif not self.encoder.currentText():
@@ -250,13 +231,13 @@ class LiteCap(QWidget):
             self.status.setText(self.t("ready"))
 
     def unregister_hotkey(self):
-        """Снимает F9, чтобы callback не обращался к закрытому окну."""
+        """чтобы callback не обращался к закрытому окну."""
         if self.hotkey_handle is None:
             return
         try:
             keyboard.remove_hotkey(self.hotkey_handle)
         except Exception as error:
-            # закрытие окна не должно зависеть от backend горячих клавиш
+            # закрытие окна не зависит от backend горячих клавиш
             print(f"Не удалось снять горячую клавишу F9: {error!r}", file=sys.stderr)
         self.hotkey_handle = None
 

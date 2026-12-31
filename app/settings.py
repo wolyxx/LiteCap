@@ -1,4 +1,3 @@
-"""Диалог настроек и сохранение их значений."""
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -23,8 +22,6 @@ from .config import PREVIEW_FPS, PREVIEW_SIZES, PREVIEW_WIDTH, VERSION, VIDEO_NA
 
 
 class Settings(QDialog):
-    """Вкладки видео, предпросмотра и сведений о программе."""
-
     def __init__(self, window):
         super().__init__(window)
         self.window = window
@@ -32,7 +29,6 @@ class Settings(QDialog):
         self.setWindowTitle(window.t("settings"))
         self.setStyleSheet("QDialog { background: #3a3a3a; }")
 
-        # Запись идёт с всего экрана, поэтому предпросмотр можно менять во время записи.
         self.tabs = QTabWidget()
         box = QVBoxLayout(self)
         box.addWidget(self.tabs)
@@ -117,14 +113,12 @@ class Settings(QDialog):
         return self.window.t(key, **fields)
 
     def change_language(self):
-        """Переключает язык интерфейса и запоминает выбор."""
         self.window.language = self.language_box.currentData()
         self.store.setValue("language", self.window.language)
         self.window.texts = strings.texts(self.window.language)
         self.window.retranslate()
 
     def retranslate(self):
-        """Обновляет подписи диалога после смены языка."""
         self.setWindowTitle(self.t("settings"))
         self.folder_button.setText(self.t("choose"))
         self.tabs.setTabText(0, self.t("tab_general"))
@@ -140,7 +134,6 @@ class Settings(QDialog):
             label.setText(self.t(key))
 
     def video_sizes(self):
-        """Возвращает доступные высоты записи для текущего экрана."""
         screen = self.window.screen_size()
         items = [(self.t("video_native"), VIDEO_NATIVE)]
         for height in VIDEO_SIZES:
@@ -150,7 +143,6 @@ class Settings(QDialog):
         return items
 
     def fill_video_sizes(self):
-        """Заполняет список разрешений, сохраняя доступный выбор."""
         items = self.video_sizes()
         self.video_box.blockSignals(True)
         self.video_box.clear()
@@ -163,7 +155,6 @@ class Settings(QDialog):
         self.video_box.blockSignals(False)
 
     def load_general_settings(self):
-        """Восстанавливает общие настройки записи и каталог сохранения."""
         fps = str(self.store.value("fps", "60"))
         index = self.fps.findText(fps)
         self.fps.setCurrentIndex(index if index >= 0 else 0)
@@ -176,7 +167,6 @@ class Settings(QDialog):
             self.window.folder.mkdir(parents=True, exist_ok=True)
 
     def save_video_size(self):
-        """Сохраняет разрешение для следующей записи."""
         self.window.video_height = self.video_box.currentData()
         self.store.setValue("video_height", self.window.video_height)
 
@@ -196,7 +186,6 @@ class Settings(QDialog):
         self.store.setValue("sound", self.sound.isChecked())
 
     def fill_encoders(self, names):
-        """Заполняет кодировщики, сохраняя выбранный при доступном варианте."""
         saved = str(self.store.value("encoder", ""))
         self.encoder.blockSignals(True)
         self.encoder.clear()
@@ -206,7 +195,6 @@ class Settings(QDialog):
         self.encoder.blockSignals(False)
 
     def fill_audio_sources(self):
-        """Заполняет список доступных способов записи звука."""
         keys = [key for _, key in self.window.audio_sources]
         saved = self.store.value("audio_source", "")
         self.audio_box.blockSignals(True)
@@ -220,14 +208,12 @@ class Settings(QDialog):
         self.window.audio_source = self.audio_box.currentData() if keys else None
 
     def add_row(self, form, key, field):
-        """Добавляет строку с подписью в один из макетов диалога."""
         label = QLabel(self.t(key))
         form.addRow(label, field)
         self.rows.append((label, key))
         return label
 
     def preview_fps_field(self):
-        """Создаёт счётчик частоты с галкой «как при записи»."""
         field = QWidget()
         row = QHBoxLayout(field)
         row.setContentsMargins(0, 0, 0, 0)
@@ -237,11 +223,9 @@ class Settings(QDialog):
         return field
 
     def preview_sizes(self):
-        """Возвращает варианты ширины буфера предпросмотра."""
         return [(f"{value} {self.t('px')}", value) for value in PREVIEW_SIZES]
 
     def fill_preview_sizes(self):
-        """Заполняет варианты ширины буфера, сохраняя выбор."""
         self.preview_size_box.blockSignals(True)
         self.preview_size_box.clear()
         for title, value in self.preview_sizes():
@@ -253,14 +237,12 @@ class Settings(QDialog):
         self.preview_size_box.blockSignals(False)
 
     def sync_preview_fps(self):
-        """Показывает частоту записи, пока включена галка «как при записи»."""
         auto = self.preview_fps_auto.isChecked()
         self.preview_fps_box.setEnabled(not auto)
         self.preview_fps_box.setValue(int(self.fps.currentText()) if auto
                                       else self.window.preview_fps_value)
 
     def save_preview_settings(self):
-        """Сохраняет параметры предпросмотра и применяет частоту захвата."""
         auto = self.preview_fps_auto.isChecked()
         if not auto:
             self.window.preview_fps_value = self.preview_fps_box.value()
@@ -272,13 +254,11 @@ class Settings(QDialog):
         self.window.preview_controller.set_preview_rate()
 
     def save_audio_source(self):
-        """Сохраняет выбранный способ записи звука."""
         self.window.audio_source = self.audio_box.currentData()
         self.store.setValue("audio_source", self.window.audio_source)
         self.window.show_idle_status()
 
     def choose_folder(self):
-        """Выбирает каталог для записей без изменения других настроек."""
         path = QFileDialog.getExistingDirectory(self, self.t("folder_dialog"),
                                                 str(self.window.folder))
         if path:
@@ -286,7 +266,6 @@ class Settings(QDialog):
             self.store.setValue("folder", path)
 
     def spin_row(self, spin):
-        """Создаёт счётчик со стрелками вместо стандартных кнопок QSpinBox."""
         spin.setButtonSymbols(QAbstractSpinBox.NoButtons)
         arrows = QVBoxLayout()
         arrows.setContentsMargins(0, 0, 0, 0)

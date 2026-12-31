@@ -1,7 +1,3 @@
-"""Проверка разрешения записи, аргументов FFmpeg и отката zero-copy.
-
-    python tests/test_video_size.py
-"""
 import sys
 from pathlib import Path
 
@@ -53,7 +49,7 @@ check("CPU без zero-copy", encoders.scales_on_gpu("CPU H.264", False), False)
 check("QSV без zero-copy", encoders.scales_on_gpu("Intel H.264", False), False)
 
 print("\n-- команды FFmpeg: «как в системе» не изменилась --")
-GOLDEN = {   # эталонные аргументы для полного кадра
+GOLDEN = {
     "Intel H.264 zero-copy": ["-init_hw_device", "d3d11va", "-f", "lavfi", "-i",
                               "ddagrab=framerate=60,hwmap=mode=direct:derive_device=qsv,format=qsv"],
     "Intel H.264 память": ["-f", "lavfi", "-i", "ddagrab=framerate=60", "-vf",

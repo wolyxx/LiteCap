@@ -1,19 +1,17 @@
-"""Точка запуска LiteCap и настройка QApplication."""
 import os
 import shutil
 import sys
 
-if __package__ in (None, ""):      # прямой запуск файла запрещён: используйте python litecap.py
+if __package__ in (None, ""):
     sys.exit("LiteCap: запускайте python litecap.py в корне репозитория "
              "(или python -m app.main)")
 
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-# Консоль Windows живёт в OEM-кодировке (cp866): кириллица в ней есть, а тире «—» и
-# кавычек-ёлочек нет — print() на таком символе падал бы с UnicodeEncodeError.
+# консоль Windows (cp866) не содержит тире и ёлочек: print() падал бы с UnicodeEncodeError
 for _stdio in (sys.stdout, sys.stderr):
-    if hasattr(_stdio, "reconfigure"):      # у собранного exe консоли нет вовсе
+    if hasattr(_stdio, "reconfigure"):      # у собранного exe консоли нет
         _stdio.reconfigure(errors="replace")
 
 from . import resources, strings
@@ -52,7 +50,6 @@ def main():
     window.hwnd = int(window.winId())
     if os.environ.get("LITECAP_NO_BLUR"):
         window.blur = False
-        print("Размытие выключено переменной LITECAP_NO_BLUR", file=sys.stderr)
     else:
         enable_blur(window.hwnd)
     return app.exec()

@@ -1,4 +1,3 @@
-"""Запуск LiteCap из исходников: `python litecap.py`."""
 import sys
 
 from app.main import main
